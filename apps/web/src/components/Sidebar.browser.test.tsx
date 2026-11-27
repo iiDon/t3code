@@ -29,7 +29,11 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
-import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "../state/environments";
+import {
+  useConnectedEnvironmentIds,
+  useEnvironmentIdentities,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -268,6 +272,57 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+describe("compact project sidebar", () => {
+  it("resets the project and thread limits when their accordions close", async () => {
+    const projects = Array.from({ length: 6 }, (_, index) => project("Project " + (index + 1)));
+    const [first] = projects;
+    const environmentId = first!.environmentId;
+    await vi.mocked(useEnvironmentIdentities).withImplementation(
+      () => [{ environmentId, label: "Local machine" }],
+      async () => {
+        vi.mocked(useProjects).mockReturnValue(projects);
+        vi.mocked(useQuietThreadShells).mockReturnValue(
+          Array.from({ length: 3 }, (_, index) => threadShell(first!.id, index)),
+        );
+        await using screen = await render(
+          <SidebarProvider>
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </SidebarProvider>,
+        );
+        const heading = screen.getByRole("button", { name: "Projects", exact: true });
+        const folder = screen
+          .getByTestId("sidebar-project-folder")
+          .getByText("Project 1", { exact: true });
+        const more = screen.getByRole("button", { name: "Show more", exact: true });
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-project-folder").all()).toHaveLength(5),
+        );
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(2),
+        );
+        await userEvent.click(more.first());
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(3),
+        );
+        await userEvent.click(folder);
+        await userEvent.click(folder);
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(2),
+        );
+        await userEvent.click(more.last());
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-project-folder").all()).toHaveLength(6),
+        );
+        await userEvent.click(heading);
+        await userEvent.click(heading);
+        await vi.waitFor(() =>
+          expect(screen.getByTestId("sidebar-project-folder").all()).toHaveLength(5),
+        );
+      },
+    );
+  });
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
