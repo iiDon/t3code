@@ -605,7 +605,13 @@ function useSidebarThreads(input: {
               : EMPTY_THREADS,
           };
         });
-  const ordinaryFolders = allProjectFolders?.filter(({ group }) => !group.isScratch) ?? [];
+  const favoriteFolders =
+    allProjectFolders?.filter(({ group }) => group.pinned && !group.isScratch && !group.archived) ??
+    [];
+  const ordinaryFolders =
+    allProjectFolders?.filter(
+      ({ group }) => !group.isScratch && (!group.pinned || group.archived),
+    ) ?? [];
   const visibleProjectKeys = new Set(
     (disclosure.projectsOpen
       ? ordinaryFolders.slice(0, disclosure.allProjects ? undefined : PROJECT_LIMIT)
@@ -618,6 +624,7 @@ function useSidebarThreads(input: {
       : allProjectFolders === null
         ? null
         : [
+            ...favoriteFolders,
             ...allProjectFolders.filter(({ group }) => group.isScratch),
             ...ordinaryFolders.filter(({ group }) => visibleProjectKeys.has(group.projectKey)),
           ];
@@ -1431,6 +1438,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       target.memberProjects.map(getProjectOrderKey),
     );
   };
+  const handleProjectFolderDrop = useStableCallback(
+    (projectKey: string, target: SidebarProjectSnapshot) => {
+      const dragged = projectGroups.find((project) => project.projectKey === projectKey);
+      if (!dragged || dragged.projectKey === target.projectKey) return;
+      if (dragged.isScratch || dragged.archived || target.isScratch || target.archived) return;
+      if (dragged.pinned !== target.pinned) return;
+      moveProjectFolder(dragged, target);
+    },
+  );
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1440,7 +1456,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const api = readLocalApi();
       if (!api) return;
       const orderedGroups = projectGroups.filter(
-        (project) => !project.isScratch && !project.archived,
+        (project) => !project.isScratch && !project.archived && project.pinned === group.pinned,
       );
       const index = orderedGroups.findIndex((project) => project.projectKey === group.projectKey);
       const previous = index > 0 ? orderedGroups[index - 1] : undefined;
@@ -3867,8 +3883,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           </li>
                         );
                         let headingShown = false;
+                        let favoritesHeadingShown = false;
                         for (const folder of projectFolders) {
-                          if (compactSidebar && !folder.group.isScratch && !headingShown) {
+                          const favorite =
+                            compactSidebar && folder.group.pinned && !folder.group.archived;
+                          if (favorite && !favoritesHeadingShown) {
+                            items.push(
+                              <li
+                                key="favorites-heading"
+                                className="list-none px-2 py-2 text-xs font-medium text-sidebar-muted-foreground"
+                                data-thread-selection-safe
+                              >
+                                {gt("Favorites")}
+                              </li>,
+                            );
+                            favoritesHeadingShown = true;
+                          }
+                          if (
+                            compactSidebar &&
+                            !favorite &&
+                            !folder.group.isScratch &&
+                            !headingShown
+                          ) {
                             items.push(heading);
                             headingShown = true;
                           }
@@ -3877,7 +3913,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
                               navigationParent={
-                                compactSidebar && !folder.group.isScratch
+                                compactSidebar && !favorite && !folder.group.isScratch
                                   ? "shelf:projects"
                                   : undefined
                               }
@@ -3886,6 +3922,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
+                              onProjectDrop={
+                                compactSidebar && !folder.group.isScratch && !folder.group.archived
+                                  ? handleProjectFolderDrop
+                                  : undefined
+                              }
                             />,
                           );
                           for (const thread of folder.threads) {

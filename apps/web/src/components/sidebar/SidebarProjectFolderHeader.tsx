@@ -3,7 +3,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { memo } from "react";
+import { memo, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -13,6 +13,8 @@ import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+const PROJECT_DRAG_TYPE = "application/x-t3code-sidebar-project";
 
 const FOLDER_DOT_CLASS_NAME = {
   attention: "bg-warning",
@@ -45,6 +47,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
+  onProjectDrop?: ((projectKey: string, target: SidebarProjectSnapshot) => void) | undefined;
   onContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -53,7 +56,9 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads } = props;
+  const { group, collapsed, hiddenThreads, onProjectDrop } = props;
+  const [dropTarget, setDropTarget] = useState(false);
+  const dragType = PROJECT_DRAG_TYPE + (group.pinned ? "-favorite" : "");
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const dot = collapsed
@@ -73,13 +78,46 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
+      className={cn(
+        "group/project-folder relative mt-2 list-none first:mt-0",
+        dropTarget && "rounded-md ring-1 ring-inset ring-primary/70",
+      )}
+      onDragOver={(event) => {
+        if (!onProjectDrop || !event.dataTransfer.types.includes(dragType)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        setDropTarget(true);
+      }}
+      onDragLeave={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        )
+          return;
+        setDropTarget(false);
+      }}
+      onDrop={(event) => {
+        const source = event.dataTransfer.getData(dragType);
+        if (!onProjectDrop || !source) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDropTarget(false);
+        onProjectDrop(source, group);
+      }}
     >
       <button
         type="button"
         data-sidebar-row={rowId}
         data-sidebar-parent={props.navigationParent}
         aria-expanded={!collapsed}
+        draggable={onProjectDrop ? true : undefined}
+        onDragStart={(event) => {
+          if (!onProjectDrop) return;
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData(dragType, group.projectKey);
+        }}
+        onDragEnd={() => setDropTarget(false)}
         onClick={() => props.onToggle(group)}
         onContextMenu={(event) => {
           event.preventDefault();
