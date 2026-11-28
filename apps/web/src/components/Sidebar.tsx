@@ -241,6 +241,7 @@ import {
   snoozeWakeLabel,
   type SnoozePreset,
 } from "./Sidebar.snooze";
+import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -349,7 +350,7 @@ const sidebarProviderEntriesAtom = Atom.make((get) => {
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const PROJECT_LIMIT = 5;
-const THREAD_LIMIT = 2;
+const THREAD_LIMIT = 5;
 const SidebarEnvironmentPreference = Schema.NullOr(Schema.String);
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
@@ -3291,7 +3292,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         fixedHeader={
           <SidebarGroup className="z-[1]">
             {environments.length > 0 ? (
-              <div className="mb-1 px-0.5">
+              <div className="mb-1.5 px-0.5">
                 <Select
                   value={sidebarEnvironmentId ?? null}
                   onValueChange={(value) => {
@@ -3301,7 +3302,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     setSearchHighlightKey(null);
                   }}
                 >
-                  <SelectTrigger size="compact" aria-label={gt("Environment")}>
+                  <SelectTrigger size="sidebar" variant="sidebar" aria-label={gt("Environment")}>
+                    <span className="grid size-5 shrink-0 place-items-center rounded bg-sidebar-foreground/8 text-sidebar-muted-foreground">
+                      <EnvironmentMachineIcon
+                        aria-hidden
+                        kind={
+                          sidebarEnvironmentId
+                            ? (environmentMachineById.get(sidebarEnvironmentId) ?? "server")
+                            : "server"
+                        }
+                        className="size-3.5"
+                      />
+                    </span>
                     <SelectValue>
                       {
                         environments.find(
@@ -3310,10 +3322,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectPopup>
+                  <SelectPopup alignItemWithTrigger={false}>
                     {environments.map((environment) => (
                       <SelectItem key={environment.environmentId} value={environment.environmentId}>
-                        {environment.label}
+                        <span className="flex min-w-0 items-center gap-2">
+                          <EnvironmentMachineIcon
+                            aria-hidden
+                            kind={environmentMachineById.get(environment.environmentId) ?? "server"}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                          <span className="truncate">{environment.label}</span>
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectPopup>

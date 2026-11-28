@@ -283,7 +283,7 @@ describe("compact project sidebar", () => {
       async () => {
         vi.mocked(useProjects).mockReturnValue(projects);
         vi.mocked(useQuietThreadShells).mockReturnValue(
-          Array.from({ length: 3 }, (_, index) => threadShell(first!.id, index)),
+          Array.from({ length: 6 }, (_, index) => threadShell(first!.id, index)),
         );
         await using screen = await render(
           <SidebarProvider>
@@ -299,16 +299,16 @@ describe("compact project sidebar", () => {
           expect(screen.getByTestId("sidebar-project-folder").all()).toHaveLength(5),
         );
         await vi.waitFor(() =>
-          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(2),
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(5),
         );
         await userEvent.click(more.first());
         await vi.waitFor(() =>
-          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(3),
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(6),
         );
         await userEvent.click(folder);
         await userEvent.click(folder);
         await vi.waitFor(() =>
-          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(2),
+          expect(screen.getByTestId("sidebar-row-folder").all()).toHaveLength(5),
         );
         await userEvent.click(more.last());
         await vi.waitFor(() =>
