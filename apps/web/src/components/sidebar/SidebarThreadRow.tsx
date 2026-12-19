@@ -1427,7 +1427,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.title)}
+      dir="ltr"
     >
       {thread.title}
       {isRegeneratingTitle ? (
