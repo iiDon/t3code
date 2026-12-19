@@ -3,6 +3,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  UsageLimitSourceId,
 } from "@t3tools/contracts";
 import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
@@ -66,40 +67,60 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
   });
 });
 
-describe("UsageLimitsPooled next refill", () => {
-  it("skips elapsed resets while waiting for refreshed account data", async () => {
-    function account(instanceId: string, usedPercent: number, resetsAt: string): ServerProvider {
-      return {
-        ...managedChatGpt(instanceId, instanceId),
-        usageLimits: {
-          checkedAt,
-          windows: [{ id: "weekly", label: "Weekly", kind: "weekly", usedPercent, resetsAt }],
+describe("UsageLimitsPooled account rows", () => {
+  it("keeps your accounts apart from the accounts a hub pools", async () => {
+    const limits = (usedPercent: number) => ({
+      checkedAt,
+      windows: [
+        {
+          id: "weekly",
+          label: "Weekly",
+          kind: "weekly" as const,
+          usedPercent,
+          windowDurationMins: 10_080,
+          resetsAt: "2026-10-29T16:00:00.000Z",
         },
-      };
-    }
+      ],
+    });
     const presentations = new Map([
       [
         EnvironmentId.make("desk"),
         {
           entry: { target: { label: "Desk" } },
           serverConfig: {
-            providers: [
-              account("Work", 20, "2026-10-25T17:00:00.000Z"),
-              account("Personal", 60, "2026-10-25T18:00:00.000Z"),
+            providers: [{ ...managedChatGpt("codex", "Work"), usageLimits: limits(45) }],
+            usageLimitSources: [
+              {
+                id: UsageLimitSourceId.make("hub"),
+                kind: "cliproxy" as const,
+                label: "Team hub",
+                checkedAt,
+                accounts: [
+                  {
+                    id: "pooled",
+                    driver: ProviderDriverKind.make("codex"),
+                    email: "member@example.com",
+                    usageLimits: limits(8),
+                  },
+                ],
+              },
             ],
           },
         },
       ],
     ]);
     await using screen = await render(
-      <UsageLimitsPooled presentations={presentations} now={Date.parse("2026-10-25T17:30:00Z")} />,
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
     );
-    await expect.element(screen.getByText("↻ +30%", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("↻ +30% in 30m")).toBeVisible();
 
-    await screen.rerender(
-      <UsageLimitsPooled presentations={presentations} now={Date.parse("2026-10-25T18:00:00Z")} />,
-    );
-    await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: "Proxy accounts" })).toBeVisible();
+    await expect.element(screen.getByText("Team hub")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /^Work, Weekly, 55% left, resets in 4d/ }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /^member, Weekly, 92% left, resets in 4d/ }))
+      .toBeVisible();
   });
 });
